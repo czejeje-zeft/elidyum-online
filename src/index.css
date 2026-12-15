@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  --background: #0b1620;
+  --surface: #132433;
+  --surface-elevated: rgba(15, 29, 41, 0.92);
+  --border-subtle: rgba(214, 198, 172, 0.16);
+  --text-primary: #f1ebe0;
+  --text-muted: #9eb0be;
+  --accent-brass: #d99b38;
+  --team-a: #c44137;
+  --team-b: #2b71b3;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for lobby panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(11, 22, 32, 0.4);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(214, 198, 172, 0.25);
+  border-radius: 3px;
+}
+
+canvas, .oak-hud button { touch-action:none }
+.oak-lobby { background:linear-gradient(180deg,#031320bb,transparent 22%,transparent 52%,#041222a8) }
+.oak-lobby header p { color:#faf0dd }
+.oak-prompt {position:absolute;top:53%;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw}
+.damage-guide {position:absolute;top:88px;left:16px;background:#071827e8;border-left:3px solid #efb251;
+  padding:10px 13px;font-size:13px;max-width:238px;color:#fff0d2;border-radius:3px}
+.oak-dock {max-height:32dvh;overflow:auto}
+@media (max-width:767px),(max-height:550px) {
+  .oak-lobby {padding:10px;gap:6px}
+  .oak-lobby header h1 {font-size:23px}
+  .oak-lobby header p, .oak-lobby form>div:last-child {display:none}
+  .oak-lobby form {max-height:62dvh;overflow:auto;padding:10px}
+  .oak-lobby form>div:first-child {padding-bottom:6px}
+  .oak-lobby form>div:first-child>div:first-child {width:100%;justify-content:space-around}
+  .oak-lobby form>div:first-child>div:nth-child(2),.oak-lobby form>div:first-child svg {display:none}
+  .oak-lobby button {padding:7px 5px;font-size:11px}
+  .oak-lobby .grid.grid-cols-1 {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+  .oak-lobby form .grid.grid-cols-1>div {grid-column:span 1}
+  .oak-lobby form .grid.grid-cols-1>div>div {font-size:10px}
+  .oak-hud {padding:6px}
+  .oak-hud>div:first-child {gap:3px}
+  .oak-hud>div:first-child>div {padding:5px;min-width:0}
+  .oak-hud>div:first-child span {font-size:10px}
+  .oak-hud>div:first-child .font-display,.oak-hud>div:first-child .font-display+span {display:none}
+  .oak-hud>div:first-child>div:first-child>div {flex-wrap:wrap;gap:2px 6px}
+  .oak-hud>div:first-child>div:last-child {max-width:30vw}
+  .oak-hud>div:first-child>div:last-child>div:first-child {gap:4px}
+  .damage-guide {top:110px;left:6px;font-size:12px;padding:5px 8px}
+  .oak-pad {padding:0;gap:4px}
+  .oak-pad>div:last-child {flex-direction:column;gap:4px}
+  .oak-pad button {padding:4px 9px}
+  .oak-dock {gap:4px;padding:5px;max-height:24dvh}
+  .oak-prompt {top:52%;max-width:60vw}
+}
+@media (max-height:550px) {
+  .damage-guide {top:75px;max-width:190px}
+  .oak-prompt {top:47%;max-width:46vw}
+  .oak-lobby form {max-height:58dvh}
+  .oak-hud:has(.oak-dock) .oak-pad {display:none}
+  .oak-hud .self-start {position:fixed;right:5px;top:83px;max-width:31vw}
+}
+.camera-strip,.camera-tools {display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+.camera-strip button,.camera-tools button {background:#182e40;color:#e1ebf1;border-radius:4px;padding:7px 10px;font-size:12px;cursor:pointer}
+.camera-strip small {font:10px monospace;opacity:.72;margin-right:3px}
+.camera-strip button[aria-pressed=true],.camera-tools button:active{background:#edb85c;color:#101d2b}
+.camera-strip button:hover,.camera-tools button:hover {box-shadow:inset 0 0 0 1px #efb251}
+.oak-dock:has(.camera-strip) {max-width:min(960px,96vw);max-height:40dvh}
+.oak-dock:has(.camera-strip)>div {flex-wrap:wrap;justify-content:center}
+@media(max-width:700px){.camera-strip button,.camera-tools button{padding:7px;font-size:11px}}
+.oak-test,.manifest button,.oak-fight button{background:#123b40;color:#ffe2a7;border:1px solid #d7ac6966;padding:7px 10px;border-radius:5px;font-weight:600;font-size:12px;cursor:pointer}
+.oak-test:hover,.oak-fight button:hover,.manifest button:hover{background:#255558}
+.manifest{position:absolute;top:84px;right:16px;text-align:right;pointer-events:auto;z-index:3}
+.manifest section,.oak-notices>*,.claim,.oak-fight span{background:#071722ed;border:1px solid #d6b57a66;padding:7px 12px;border-radius:5px;color:#ffe7b9;font-size:12px}
+.manifest section{width:202px;margin-top:4px;text-align:left;line-height:1.65;max-height:48dvh;overflow:auto}
+.manifest section div{display:flex;justify-content:space-between;color:#d8e9eb;border-bottom:1px solid #ffffff18}
+.manifest small{display:block;color:#b6d3df;line-height:1.4;margin-top:7px}
+.oak-notices,.claim,.oak-fight{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;justify-content:center}
+.oak-notices{top:16%;flex-direction:column;text-align:center}
+.oak-notices b{background:#742820ed}
+.claim{display:block;text-align:center;min-width:210px;padding:4px}
+.claim div{height:3px;background:#ffa85a;margin-top:2px}
+.oak-fight{top:38%;pointer-events:auto;flex-wrap:wrap;min-width:210px}
+.oak-fight button{padding:10px;background:#562922}
+.oak-fight button:last-child{background:#183649}
+@media(max-width:700px){.manifest{right:6px;top:108px}.manifest button{font-size:10px;padding:5px}.oak-notices{top:19%}.oak-fight{top:34%}}
