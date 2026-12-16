@@ -37,7 +37,38 @@ export class SoundEngine {
     if(!room)this.playedIds.clear();
     this.score?.update(room);
   }
+  get running(){return this.initialized && this.ctx?.state==='running'}
+
+  private releaseAudio(){
+    this.score?.update(null);
+    this.score=undefined;
+    if(this.ctx && this.ctx.state!=='closed')void this.ctx.close().catch(()=>{});
+    this.ctx=null;
+    this.initialized=false;
+    this.masterGain=null;
+  }
+
+  // Rebuild the device graph inside a real tap, including after app switching.
+  public testOutput(){
+    this.releaseAudio();
+    this.muted=false;
+    this.unlock();
+    const ctx=this.ctx,master=this.masterGain;
+    if(!ctx || !master)return;
+    for(const [i,hz] of [587,880].entries()){
+      const tone=ctx.createOscillator(),gain=ctx.createGain();
+      const t=ctx.currentTime+.05+i*.23;
+      tone.frequency.value=hz;
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(.18,t+.015);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.36);
+      tone.connect(gain).connect(master);
+      tone.start(t);tone.stop(t+.38);
+    }
+  }
+
   public unlock(): void {
+    if(this.ctx?.state==='closed')this.releaseAudio();
     if (this.initialized) {
       if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
         void this.ctx.resume().catch(()=>{});
@@ -51,14 +82,26 @@ export class SoundEngine {
     try {
       const ctx = new AudioCtx();
       this.ctx = ctx;
+      if(ctx.state!=='running')void ctx.resume().catch(()=>{});
 
       const master = ctx.createGain();
-      master.gain.value = this.muted ? 0 : 0.45;
-      master.connect(ctx.destination);
+      master.gain.value = this.muted ? 0 : .88;
+      const compressor=ctx.createDynamicsCompressor();
+      compressor.threshold.value=-13;
+      compressor.knee.value=8;
+      compressor.ratio.value=8;
+      compressor.attack.value=.004;
+      compressor.release.value=.19;
+      master.connect(compressor).connect(ctx.destination);
       this.masterGain = master;
       this.fx=ctx.createGain();this.fx.connect(master);
       this.sea=ctx.createGain();this.sea.connect(master);
-      this.music=ctx.createGain();this.music.connect(master);
+      this.music=ctx.createGain();
+      const presence=ctx.createBiquadFilter();
+      presence.type='highshelf';
+      presence.frequency.value=360;
+      presence.gain.value=5;
+      this.music.connect(presence).connect(master);
       this.duck=ctx.createGain();this.duck.connect(this.music);
       this.setMix(this.mix);
       this.score=new Score(ctx,this.duck);
@@ -108,14 +151,14 @@ export class SoundEngine {
 
       this.initialized = true;
     } catch {
-      // Ignore autoplay errors until next user gesture
+      this.releaseAudio();
     }
   }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.06);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : .88, this.ctx.currentTime, 0.06);
     }
   }
 
@@ -130,9 +173,9 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const swellPulse = Math.sin(time * 0.42) * 0.5 + 0.5;
     this.oceanFilter.frequency.setTargetAtTime(210 + stormIntensity * 340 + swellPulse * 110, now, 0.2);
-    this.oceanGain.gain.setTargetAtTime(0.11 + stormIntensity * 0.16, now, 0.2);
+    this.oceanGain.gain.setTargetAtTime(0.21 + stormIntensity * 0.16, now, 0.2);
     this.windFilter.frequency.setTargetAtTime(380 + stormIntensity * 520 + Math.sin(time * 0.7) * 90, now, 0.2);
-    this.windGain.gain.setTargetAtTime(0.025 + stormIntensity * 0.14, now, 0.2);
+    this.windGain.gain.setTargetAtTime(0.065 + stormIntensity * 0.14, now, 0.2);
   }
 
   public processEvents(events: SoundEvent[], listenerPos: { x: number; y: number; z: number }): void {
@@ -295,10 +338,6 @@ export class SoundEngine {
 
   public dispose(): void {
     this.sync(null,false);
-    if (this.ctx) {
-      void this.ctx.close();
-      this.ctx = null;
-    }
-    this.initialized = false;
+    this.releaseAudio();
   }
 }

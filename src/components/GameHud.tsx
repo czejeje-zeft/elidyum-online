@@ -63,6 +63,8 @@ interface GameHudProps {
   // General & Touch
   dockCollapsed: boolean;
   onToggleDock: () => void;
+  audioReady:boolean;
+  onTestAudio:()=>void;
   studio:React.ReactNode;
   muted: boolean;
   onToggleMute: () => void;
@@ -125,7 +127,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onDirectorAction,
   dockCollapsed,
   onToggleDock,
-  studio,muted,
+  studio,muted,audioReady,onTestAudio,
   onToggleMute,
   onLeave,
   onInteractClick,
@@ -142,6 +144,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const shipB = snapshot.ships.shipB;
   const ownShip = myTeam === 'B' ? shipB : shipA;
 
+  const [hints,setHints]=useState(true);
   const [manifest,showManifest]=useState(false);
   const bag=ownShip.stores;
   const rival=myCrew&&snapshot.crew.find(c=>c.team!==myCrew.team&&beside(myCrew,c,4)&&!c.down);
@@ -306,10 +309,12 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="fixed top-1/2 left-1/2 -translate-1/2 w-1.5 h-1.5 rounded-full bg-[#F4ECDD]/80 shadow-[0_0_4px_rgba(0,0,0,0.9)]" />
           )}
 
-          {interactionPrompt && !practiceInspectCamera && (
-            <div className="mt-4 pointer-events-none bg-[#0B1620]/90 border border-[#D99B38]/55 rounded-md px-4 py-2 text-center shadow-lg">
+          {hints && interactionPrompt && !practiceInspectCamera && (
+            <div className="oak-hint relative pointer-events-none bg-[#0B1620]/90 border border-[#D99B38]/55 rounded-md pl-3 pr-10 py-2 text-center shadow-lg">
+              <button type="button" aria-label="Tutup petunjuk" onClick={()=>setHints(false)}
+                className="pointer-events-auto absolute top-0 right-0 w-10 h-10 text-xl text-amber-200 rounded-md">×</button>
               <div className="flex items-center justify-center gap-2 text-xs md:text-sm font-semibold text-[#F4ECDD]">
-                <span className="font-mono-tabular text-[#D99B38]">[{touchMode && interactionPrompt.key.startsWith('E') ? 'Aksi' : interactionPrompt.key}]</span>
+                {!touchMode && <span className="font-mono-tabular text-[#D99B38]">[{interactionPrompt.key}]</span>}
                 <span>{interactionPrompt.label}</span>
               </div>
               {interactionPrompt.detail && (
@@ -318,7 +323,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
-          {!pointerLocked && !touchMode && !practiceInspectCamera && myCrew?.station === 'none' && (
+          {hints && !pointerLocked && !touchMode && !practiceInspectCamera && myCrew?.station === 'none' && (
             <div className="mt-2 text-[11px] text-[#D6C6AC]/85 bg-[#0B1620]/75 px-3 py-1 rounded">
               Klik area laut atau seret layar untuk menoleh · Esc lepas kursor
             </div>
@@ -464,15 +469,21 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* COLLAPSIBLE BOTTOM CONTROL DOCK (Unified, Zero Mid-Viewport Occlusion) */}
         <div className="pointer-events-auto flex flex-col items-center max-w-[96vw]">
+          <div className="oak-quick">
+          <button type="button" onClick={onTestAudio} className="oak-audio-test">
+            {muted || !audioReady ? 'Aktifkan suara' : 'Tes suara'}
+          </button>
+          {!hints && role==='crew' && <button type="button" onClick={()=>setHints(true)}>Petunjuk</button>}
           <button
             type="button"
             onClick={onToggleDock}
             className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-[#C2D0DA] bg-[#0B1620]/90 border border-b-0 border-[#D6C6AC]/20 rounded-t-md hover:text-[#F4ECDD] transition-colors cursor-pointer"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{dockCollapsed ? 'Tampilkan Panel [H]' : 'Lipat Panel [H]'}</span>
+            <span>{touchMode?(dockCollapsed?'Panel':'Lipat'):(dockCollapsed?'Tampilkan Panel [H]':'Lipat Panel [H]')}</span>
           </button>
 
+          </div>
           {!dockCollapsed && (
             <div className="oak-dock bg-[#0B1620]/92 border border-[#D6C6AC]/22 rounded-lg px-3 py-2 flex flex-wrap items-center justify-center gap-2 shadow-xl">
               {snapshot.mode==='practice'&&role==='crew'&&<>

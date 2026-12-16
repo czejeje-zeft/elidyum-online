@@ -133,3 +133,14 @@ canvas, .oak-hud button { touch-action:none }
 .oak-dock:has(.camera-strip)>.camera-strip{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
 .oak-hud .camera-strip button{white-space:nowrap;touch-action:pan-x pan-y;min-height:34px}
 }
+.oak-quick{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+.oak-quick button{background:#0b1620ed;color:#dbe7ef;border:1px solid #d6c6ac44;border-radius:7px;min-height:38px;padding:5px 10px;font-size:12px;cursor:pointer}
+.oak-quick .oak-audio-test{color:#ffda95}
+.oak-hint{margin-top:6rem;min-height:42px}
+@media(max-width:700px),(max-height:550px){
+  .oak-prompt{top:50%;max-width:76vw}
+  .oak-hint{position:absolute;top:6dvh;margin-top:0;width:min(76vw,310px)}
+}
+@media(max-height:480px){
+  .oak-hint{top:auto;bottom:5dvh;width:min(54vw,310px)}
+}

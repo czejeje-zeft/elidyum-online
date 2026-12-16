@@ -41,6 +41,7 @@ export default function App() {
 
   const [prefs,changePrefs]=useState(preferences);
   const [metrics,metricsUpdate]=useState({stats:'',theme:'—'});
+  const [audioReady,setAudioReady]=useState(false);
   const [muted, setMuted] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [commsOpen, setCommsOpen] = useState(false);
@@ -87,6 +88,7 @@ export default function App() {
     worldRef.current = world;
 
     const resume=()=>{if(!document.hidden && !inLobbyRef.current)sound.unlock()};
+    window.addEventListener('touchend',resume,{passive:true});
     window.addEventListener('pageshow',resume);
     window.addEventListener('pointerup',resume);
     document.addEventListener('visibilitychange',resume);
@@ -118,11 +120,13 @@ export default function App() {
     });
     netRef.current = net;
     const meter=window.setInterval(()=>{
+      setAudioReady(sound.running);
       if(!inLobbyRef.current)metricsUpdate({stats:[(world.fps||'…')+' FPS',qualities[world.tier],window.OAK_SOLO?'Offline':net.ping===null?'…':net.ping+' ms'].join(' · '),theme:sound.theme});
     },750);
 
     return () => {
       window.clearInterval(meter);
+      window.removeEventListener('touchend',resume);
       window.removeEventListener('pageshow',resume);
       window.removeEventListener('pointerup',resume);
       document.removeEventListener('visibilitychange',resume);
@@ -545,6 +549,13 @@ export default function App() {
       {!inLobby && session && snapshot && (
         <>
           {clean && session.role==='director' ? <button aria-label="Tampilkan HUD" className="fixed top-3 right-3 z-20 rounded bg-black/40 px-3 py-2 text-white opacity-25 hover:opacity-100" onClick={()=>setClean(false)}>HUD</button> : <GameHud
+            audioReady={audioReady}
+            onTestAudio={()=>{
+              setMuted(false);
+              if(!prefs.fx&&!prefs.music&&!prefs.sea)changePrefs({...prefs,fx:1,sea:1,music:.48});
+              soundRef.current?.testOutput();
+              setAudioReady(!!soundRef.current?.running);
+            }}
             studio={<Studio value={prefs} change={changePrefs} director={session.role==='director'} {...metrics}/>}
             admin={!!session.admin}
             onReview={toggleReview}
