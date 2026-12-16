@@ -218,20 +218,37 @@ export class RoomSimulation {
     };
   }
 
+  private started = false;
+  private countdown: number | null = null;
+
+  private teamsReady(): boolean {
+    return this.crew.some(c => c.team === 'A') && this.crew.some(c => c.team === 'B');
+  }
+
   private syncPhase(): void {
     if (this.phase === 'ended') return;
-    const ready = this.mode === 'practice' ||
-      (this.crew.some(c => c.team === 'A') && this.crew.some(c => c.team === 'B'));
-    if (!ready && this.phase === 'playing') {
-      this.crewInputs.clear();
-      this.heldJump.clear();
-      this.pendingSounds = [];
+    if (this.mode === 'practice') {
+      this.phase = 'playing';
+      return;
     }
-    this.phase = ready ? 'playing' : 'lobby';
+    const ready = this.teamsReady();
+    if (!ready) {
+      this.countdown = null;
+      if (this.phase === 'playing') {
+        this.crewInputs.clear();
+        this.heldJump.clear();
+        this.pendingSounds = [];
+      }
+    } else if (!this.started && !this.hasAdmin() && this.countdown === null) {
+      this.countdown = 10;
+    }
+    this.phase = this.started && ready ? 'playing' : 'lobby';
   }
 
   public resetMatch(): void {
-    this.phase = 'playing';
+    this.started = false;
+    this.countdown = null;
+    this.phase = 'lobby';
     this.matchElapsed = 0;
     this.winner = null;
     this.endReason = null;
@@ -293,7 +310,11 @@ export class RoomSimulation {
         .slice(0, 18) || 'Pelaut';
 
     if (role === 'director') {
-      if (host && !this.adminId && this.mode === 'match') this.adminId = clientId;
+      if (host && !this.adminId && this.mode === 'match') {
+        this.adminId = clientId;
+        // A newly hosted lobby switches from automatic to manual start.
+        if (!this.started) this.countdown = null;
+      }
       this.clientRoles.set(clientId, {
         role: 'director',
         crewId: null,
@@ -426,15 +447,14 @@ export class RoomSimulation {
       this.weatherMode = weather;
     } else if (action === 'reset_match') {
       this.resetMatch();
-    } else if (action === 'start_match') {
-      this.syncPhase();
-      if (this.phase !== 'playing') return;
-      this.emitSound('bell', 0, 5, 0, 1.0);
+    } else if (action === 'start_match' && this.isAdmin(clientId) &&
+               this.phase === 'lobby' && !this.started && this.teamsReady() && this.countdown === null) {
+      this.countdown = 10;
     }
   }
 
   public handleInput(clientId: string, packet: ClientInputPacket): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase === 'ended' || (this.phase === 'lobby' && this.started)) return;
     const info = this.clientRoles.get(clientId);
     if (!info || !info.crewId) return;
     const rawFwd = Number.isFinite(packet.moveForward) ? packet.moveForward : 0;
@@ -447,7 +467,7 @@ export class RoomSimulation {
       moveRight: clamp(rawRight, -1, 1),
       sprint: Boolean(packet.sprint),
       jump: jump || Boolean(this.crewInputs.get(info.crewId)?.jump),
-      actionHold: Boolean(packet.actionHold),
+      actionHold: this.phase === 'playing' && Boolean(packet.actionHold),
       yaw: Number.isFinite(packet.yaw) ? normalizeAngle(packet.yaw) : 0,
       pitch: Number.isFinite(packet.pitch) ? clamp(packet.pitch, -1.25, 1.25) : 0,
     });
@@ -907,7 +927,38 @@ export class RoomSimulation {
     });
   }
 
+  private moveCrew(dt: number): void {
+    for (const c of this.crew) {
+      const input = this.crewInputs.get(c.id);
+      if (input && !c.down) {
+        this.applyCrewControl(c, input, dt);
+        input.jump = false;
+      }
+    }
+
+    // 5. Resolve crew-to-crew gentle separation so two sailors pass smoothly on stairs/decks
+    this.resolveCrewSeparation();
+  }
+
   public step(dt: number = TICK_DT): void {
+    if (this.phase === 'lobby' && !this.started) {
+      // Only deck movement runs before the match. A paused round stays frozen.
+      this.moveCrew(dt);
+      if (this.countdown !== null) {
+        this.countdown -= dt;
+        if (this.countdown <= 1e-8) {
+          this.countdown = null;
+          this.started = true;
+          this.syncPhase();
+          for (const c of this.crew) {
+            c.stamina = 100;
+            c.tired = false;
+          }
+          this.emitSound('bell', 0, 5, 0, 1);
+        }
+      }
+      return;
+    }
     if (this.phase !== 'playing') return;
     this.simTime += dt;
     if (this.phase === 'playing') {
@@ -925,16 +976,7 @@ export class RoomSimulation {
     // 3. Ship-to-ship ramming & momentum transfer
     this.resolveShipCollision(dt);
 
-    for (const c of this.crew) {
-      const input = this.crewInputs.get(c.id);
-      if (input && !c.down) {
-        this.applyCrewControl(c, input, dt);
-        input.jump = false;
-      }
-    }
-
-    // 5. Resolve crew-to-crew gentle separation so two sailors pass smoothly on stairs/decks
-    this.resolveCrewSeparation();
+    this.moveCrew(dt);
 
     // 6. Ballistic cannon projectiles & hull hit detection
     this.updateProjectiles(dt);
@@ -1389,7 +1431,7 @@ export class RoomSimulation {
     const nearEdge = !surface.inBilge && Math.abs(nextX) >= surface.maxHalfX - 0.35;
 
     if (inp.jump && crew.isGrounded && !crew.crate && !crew.carryingPlank) {
-      if (nearEdge && Math.abs(inp.moveForward) + Math.abs(inp.moveRight) > 0.2) {
+      if (this.phase === 'playing' && nearEdge && Math.abs(inp.moveForward) + Math.abs(inp.moveRight) > 0.2) {
         // Leap cleanly over the gunwale into the sea (or onto adjacent enemy ship!) with inherited ship momentum
         const outSign = nextX < 0 ? -1 : 1;
         const launchWorld = localToWorld(ship, nextX + outSign * 1.15, crew.y + 0.7, nextZ);
@@ -1629,6 +1671,8 @@ export class RoomSimulation {
       roomId: this.roomId,
       mode: this.mode,
       phase: this.phase,
+      countdown: this.countdown === null ? null : Math.ceil(this.countdown - 1e-8),
+      paused: this.phase === 'lobby' && this.started,
       simTime: this.simTime,
       matchElapsed: this.matchElapsed,
       weatherMode: this.weatherMode,

@@ -249,6 +249,8 @@ export interface RoomSnapshot {
   roomId: string;
   mode: RoomMode;
   phase: MatchPhase;
+  countdown: number | null;
+  paused: boolean;
   simTime: number;
   matchElapsed: number;
   weatherMode: WeatherMode;

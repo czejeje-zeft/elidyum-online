@@ -15,13 +15,17 @@ npm ci
 npm start
 ```
 
-Buka http://localhost:3000 pada host. Perangkat lain di LAN tepercaya membuka alamat IP host pada port 3000. Gunakan kode ruang yang sama. Pilih tim berbeda agar duel dimulai. Tiap tim bisa diisi 1–4 orang. Director mengamati dan tidak ikut hitungan kru. Slot kosong tidak memiliki tubuh, input atau tabrakan.
+Buka http://localhost:3000 pada host. Perangkat lain di LAN tepercaya membuka alamat IP host pada port 3000. Gunakan kode ruang yang sama. Duel membutuhkan minimal satu kru per tim. Tiap tim bisa diisi 1–4 orang. Director mengamati dan tidak ikut hitungan kru. Slot kosong tidak memiliki tubuh, input atau tabrakan.
 
-Jika tim kehilangan pemain terakhirnya, simulasi berhenti sampai tim itu terisi lagi. Pemain yang keluar melepas stasiun dan mengembalikan papan yang dibawa di kapal. Masuk ulang memakai slot yang tersedia. Jika semua koneksi keluar, ruang diatur ulang. Tidak ada reservasi slot setelah putus koneksi.
+Sebelum duel, kru bebas berjalan, berlari, melompat di kapal, turun ke ruang bawah, dan memakai Pesan Tim. Kapal diam, stasiun dan boarding terkunci. Posisi terakhir dipertahankan dan stamina diisi penuh saat duel dimulai.
+
+Jika ada admin, pilih **Mulai duel · 10 dtk** setelah kedua tim terisi. Tanpa admin, hitung mundur dimulai otomatis. Jika satu tim kosong sebelum mulai, hitung mundur dibatalkan. Jika admin keluar saat menunggu dan kedua tim siap, ruang beralih ke hitung mundur otomatis.
+
+Jika tim kehilangan pemain terakhirnya saat duel berlangsung, simulasi berhenti sampai tim itu terisi lagi. Pemain yang keluar melepas stasiun dan mengembalikan papan yang dibawa di kapal. Masuk ulang memakai slot yang tersedia. Jika semua koneksi keluar, ruang diatur ulang. Tidak ada reservasi slot setelah putus koneksi.
 
 ## Verifikasi
 
-npm test menjalankan 20 tes simulasi dan koneksi lokal. npm run lint memeriksa TypeScript. npm run build membuat ulang dist dan versi latihan offline. npm run dev menjalankan server pengembangan.
+npm test menjalankan tes simulasi dan koneksi lokal. npm run lint memeriksa TypeScript. npm run build membuat ulang dist dan versi latihan offline. npm run dev menjalankan server pengembangan.
 
 ## Director dan admin duel
 

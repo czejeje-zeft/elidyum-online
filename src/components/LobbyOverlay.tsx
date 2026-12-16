@@ -165,7 +165,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
 
             <div className="text-xs text-[#9EB0BE] hidden sm:flex items-center gap-2">
               <Users className="w-3.5 h-3.5 text-[#D99B38]" />
-              <span>{tab === 'director' ? '9 kamera · Admin mengatur cuaca dan duel' : tab === 'practice' ? 'Hanya awak yang kamu kendalikan' : 'Duel dimulai saat kedua tim terisi'}</span>
+              <span>{tab === 'director' ? '9 kamera · Admin mengatur cuaca dan duel' : tab === 'practice' ? 'Hanya awak yang kamu kendalikan' : 'Jelajahi kapal sambil menunggu kedua tim'}</span>
             </div>
           </div>
 

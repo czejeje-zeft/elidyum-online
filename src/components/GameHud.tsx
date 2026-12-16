@@ -144,6 +144,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   const shipB = snapshot.ships.shipB;
   const ownShip = myTeam === 'B' ? shipB : shipA;
 
+  const redCount = snapshot.crew.filter(c=>c.team==='A').length;
+  const blueCount = snapshot.crew.length - redCount;
+  const ready = redCount > 0 && blueCount > 0;
+  const waiting = snapshot.phase === 'lobby';
   const [hints,setHints]=useState(true);
   const [manifest,showManifest]=useState(false);
   const bag=ownShip.stores;
@@ -289,11 +293,19 @@ export const GameHud: React.FC<GameHudProps> = ({
         {s.team==='A'?'Merah':'Biru'} · {s.stores.claim>=10?'Kemudi direbut':snapshot.crew.some(c=>byFlag(c,s)&&c.team===s.team)?'Dipertahankan':'Perebutan kemudi'} · {Math.floor(s.stores.claim*10)}%
         <div style={{width:s.stores.claim*10+'%'}}/>
       </div>)}
-      {snapshot.phase === 'lobby' && (
-        <div className="absolute left-1/2 top-[22%] -translate-x-1/2 rounded-md border border-[#D99B38]/60 bg-[#081723]/95 px-5 py-3 text-center text-xs text-[#F1EBE0] w-max max-w-[90vw]">
-          <strong className="text-[#efb251]">{snapshot.matchElapsed > 0 ? 'Duel dijeda' : 'Menunggu kru'}</strong>
-          <div className="my-1.5">Merah {snapshot.crew.filter(c=>c.team==='A').length}/4 · Biru {snapshot.crew.filter(c=>c.team==='B').length}/4</div>
-          Masuk ke {snapshot.roomId} · Minimal satu pemain per tim
+      {waiting && (
+        <div className="oak-wait">
+          <div role="status">
+            <strong>{snapshot.paused ? 'Duel dijeda' : snapshot.countdown != null
+              ? 'Duel mulai dalam '+snapshot.countdown+' dtk'
+              : !ready ? 'Menunggu kru' : admin ? 'Kedua tim siap' : 'Menunggu admin'}</strong>
+            <span>Merah {redCount}/4 · Biru {blueCount}/4</span>
+          </div>
+          {admin && ready && !snapshot.paused && snapshot.countdown == null &&
+            <button type="button" onClick={()=>onDirectorAction('start_match')}>Mulai duel · 10 dtk</button>}
+          {!ready && <small>Menunggu tim {!redCount && !blueCount ? 'merah dan biru' : redCount ? 'biru' : 'merah'}</small>}
+          {role==='crew' && !snapshot.paused && snapshot.countdown == null &&
+            <small>Jelajahi kapal · Stasiun aktif saat duel dimulai</small>}
         </div>
       )}
       {myCrew && myCrew.stamina<99 && <div className="absolute bottom-[33%] left-4 w-32 bg-slate-950/80 p-2 text-xs rounded">
@@ -379,7 +391,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
 
         {/* Touch Controls Overlay (for Android/tablet or user toggle) */}
-        {role === 'crew' && touchMode && (
+        {role === 'crew' && touchMode && !snapshot.paused && (
           <div className="oak-pad w-full flex items-end justify-between px-2 pb-1 pointer-events-none">
             {/* Virtual Directional Pad */}
             <div className="pointer-events-auto grid grid-cols-3 gap-1.5 w-36">
@@ -447,10 +459,10 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="pointer-events-auto flex items-center gap-2">
               <button
                 type="button"
-                onClick={onInteractClick}
+                onClick={waiting ? onToggleComms : onInteractClick}
                 className="h-12 px-4 rounded-md bg-[#D99B38] text-[#0B1620] text-xs font-bold shadow"
               >
-                {myCrew?.station === 'none' ? 'Aksi [E]' : 'Lepas'}
+                {waiting ? 'Pesan tim' : myCrew?.station === 'none' ? 'Aksi [E]' : 'Lepas'}
               </button>
               <button
                 type="button"
@@ -704,7 +716,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   )}
 
                   <span className="hidden lg:inline text-[11px] text-[#9EB0BE] px-1">
-                    WASD Gerak · Shift Lari · Spasi Lompat/Aksi · E Interaksi
+                    WASD Gerak · Shift Lari · Spasi Lompat{!waiting && ' / Aksi · E Interaksi'}
                   </span>
                 </>
               )}

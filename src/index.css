@@ -144,3 +144,9 @@ canvas, .oak-hud button { touch-action:none }
 @media(max-height:480px){
   .oak-hint{top:auto;bottom:5dvh;width:min(54vw,310px)}
 }
+.oak-wait{position:absolute;top:clamp(86px,16dvh,134px);left:50%;transform:translateX(-50%);background:#091925ed;border:1px solid #d99b3866;border-radius:9px;padding:8px 13px;text-align:center;color:#e4edf2;font-size:12px;max-width:95vw;width:max-content}
+.oak-wait div{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.oak-wait strong{color:#ffce77;font-variant-numeric:tabular-nums}
+.oak-wait small{display:block;color:#c5d4df;font-size:11px;margin-top:3px}
+.oak-wait button{display:block;pointer-events:auto;background:#efb251;color:#0b1620;border-radius:6px;min-height:40px;font-weight:bold;padding:6px 18px;margin:7px auto 0;cursor:pointer}
+@media(max-height:500px){.oak-wait{top:7px;padding:5px 9px;max-width:40vw}.oak-wait div{gap:3px 9px}.oak-wait small{display:none}}

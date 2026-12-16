@@ -45,15 +45,16 @@ test('plank, held repair, pumping and reset with station fixtures',()=>{
 test('simultaneous defeat freezes results and allows a rematch',()=>{
  const r=new RoomSimulation('draw','match');
  r.joinClient('a','crew','one','A');r.joinClient('b','crew','two','B');
+ runTicks(r,300);
  r.ships.shipA.sinkState=r.ships.shipB.sinkState='sunk';
  r.step();
  assert.equal(r.winner,'draw');
  const t=r.simTime;
  r.step();assert.equal(r.simTime,t);
- r.resetMatch();assert.equal(r.phase,'playing');assert.equal(r.winner,null);
+ r.resetMatch();assert.equal(r.phase,'lobby');runTicks(r,300);assert.equal(r.phase,'playing');assert.equal(r.winner,null);
 });
 
-test('LAN eight crew + Director, helm handoff, team comms, idle room and private practice',{timeout:15000},async t=>{
+test('LAN eight crew + Director, helm handoff, team comms, idle room and private practice',{timeout:24000},async t=>{
  const port=32000+Math.floor(Math.random()*15000);
  const server=spawn(process.execPath,['server.ts','--production'],{env:{...process.env,PORT:String(port)}});
  const all=[];
@@ -79,6 +80,9 @@ test('LAN eight crew + Director, helm handoff, team comms, idle room and private
  const d=await connect('director');
  await until(()=>all.every(c=>c.snap?.connectedPlayers===9));
  assert.ok(d.snap.matchElapsed<0.34);
+ assert.ok(d.snap.countdown>0);
+ for(let i=0;i<120 && d.snap.phase==='lobby';i++)await sleep(100);
+ assert.equal(d.snap.phase,'playing');
  assert.equal(new Set(all.slice(0,8).map(c=>c.join.crewId)).size,8);
  all[0].send({type:'interact'});
  await until(()=>d.snap.ships.shipA.helmOccupantId==='A_0');
@@ -135,6 +139,7 @@ test('Director alone and one-sided rooms wait. Losing a team pauses until replac
  assert.equal(r.ships.shipA.helmOccupantId,null);
  assert.equal(r.matchElapsed,0);
  r.joinClient('b','crew','Two','B',3);
+ runTicks(r,300);
  r.handleInteract('a');
  r.step();
  assert.equal(r.ships.shipA.helmOccupantId,'A_0');
@@ -160,6 +165,7 @@ test('leaving with wood returns a plank and frees exactly one slot',()=>{
  r.joinClient('one','crew','First','A',1);
  r.joinClient('two','crew','Second','A',1);
  r.joinClient('other','crew','Other','B',2);
+ runTicks(r,300);
  const ship=r.ships.shipA,stock=ship.plankStock;
  Object.assign(r.crew[0],PLANK_RACKS[0]);
  r.handleInteract('one');
@@ -216,6 +222,7 @@ test('host creates room, viewer cannot control weather or restart, admin seat re
 test('plank transfer needs a reachable teammate, preserves stock, excludes opponents',()=>{
  const r=new RoomSimulation('TEST','match');
  for(const [k,team,i] of [['a','A',0],['b','A',1],['c','B',0]])r.joinClient(k,'crew',k,team,i);
+ runTicks(r,300);
  const [a,b,c]=r.crew;
  Object.assign(a,PLANK_RACKS[0]);r.handleInteract('a');
  const before=r.ships.shipA.plankStock;
@@ -247,6 +254,7 @@ test('only the host can reset an active duel and the crew stays connected',()=>{
  room.joinClient('viewer','director','Viewer');
  room.joinClient('red','crew','Red','A',0);
  room.joinClient('blue','crew','Blue','B',0);
+ room.handleDirectorAction('host','start_match');runTicks(room,300);
  for(let i=0;i<30;i++)room.step();
  const elapsed=room.matchElapsed;
  assert.ok(elapsed>0);
@@ -257,12 +265,14 @@ test('only the host can reset an active duel and the crew stays connected',()=>{
  room.handleDirectorAction('host','reset_match');
  assert.equal(room.matchElapsed,0);
  assert.equal(room.crew.length,2);
- assert.equal(room.phase,'playing');
+ assert.equal(room.phase,'lobby');
+ assert.equal(room.getSnapshotForClient('host').countdown,null);
 });
 
 function duel(){
  const r=new RoomSimulation('DECK','match');
  for(const [id,team,i] of [['red','A',0],['blue','B',0],['medic','B',1]])r.joinClient(id,'crew',id,team,i);
+ runTicks(r,300);
  const [a,b,c]=r.crew;
  Object.assign(a,{location:'shipB',x:0,z:2,y:1.15,yaw:0,boardingTargetShip:'shipB'});
  Object.assign(b,{x:0,z:.6,y:1.15});
@@ -311,7 +321,7 @@ test('defended helm stalls capture, taking it wins, rematch clears claim',()=>{
  Object.assign(a,{x:0,z:12,y:2.45});runTicks(r,320);assert.equal(ship.stores.claim,0);
  for(const p of [b,c])Object.assign(p,{x:2,z:2,y:1.15});
  runTicks(r,305);assert.equal(r.winner,'A');assert.equal(r.phase,'ended');
- r.resetMatch();assert.equal(r.ships.shipB.stores.claim,0);assert.equal(r.phase,'playing');
+ r.resetMatch();assert.equal(r.ships.shipB.stores.claim,0);assert.equal(r.phase,'lobby');runTicks(r,300);assert.equal(r.phase,'playing');
 });
 test('interior route, health, lamp, cargo delivery and stair traversal',()=>{
  const r=new RoomSimulation('TRAIN','practice');r.joinClient('one','crew','One','A',0);
@@ -402,4 +412,72 @@ test('brief gaps in combat do not restart the music or drop its intensity',()=>{
    ctx.currentTime=7;score.update(s);assert.ok(score.level<2);
    score.update(null);assert.equal(score.level,-1);
  }finally{if(prev===undefined)delete globalThis.window;else globalThis.window=prev}
+});
+
+test('free lobby movement and team chat without ship motion, boarding or station access',()=>{
+ const r=new RoomSimulation('WAIT','match');
+ r.joinClient('a','crew','A','A',0);
+ const c=r.crew[0],start=c.z,ships=structuredClone(r.ships);
+ r.handleInteract('a');
+ r.handleInput('a',{moveForward:1,sprint:true,yaw:0,pitch:0,actionHold:true});
+ runTicks(r,20);
+ assert.ok(c.z<start-1);
+ assert.equal(c.station,'none');
+ assert.equal(r.matchElapsed,0);
+ assert.deepEqual(r.ships,ships);
+ r.handleQuickComm('a',0);
+ assert.equal(r.getSnapshotForClient('a').teamMessages.length,1);
+ Object.assign(c,{x:3.8,z:0,y:1.15,isGrounded:true});
+ r.handleInput('a',{moveRight:1,jump:true});
+ runTicks(r,35);
+ assert.equal(c.location,'shipA');
+ assert.equal(r.getSnapshotForClient('a').countdown,null);
+});
+test('countdown cancels if a team empties, restarts cleanly and preserves positions',()=>{
+ const r=new RoomSimulation('AUTO','match');
+ r.joinClient('a','crew','A','A',0);
+ r.joinClient('b','crew','B','B',1);
+ const snap=()=>r.getSnapshotForClient('a');
+ assert.equal(snap().countdown,10);
+ runTicks(r,60);assert.equal(snap().countdown,8);
+ r.leaveClient('b');runTicks(r,320);
+ assert.equal(snap().countdown,null);assert.equal(r.phase,'lobby');
+ r.joinClient('b','crew','B','B',1);
+ runTicks(r,299);assert.equal(snap().countdown,1);
+ const a=r.crew[0],before=a.z;
+ a.stamina=15;r.step();
+ assert.equal(r.phase,'playing');assert.equal(a.z,before);assert.equal(a.stamina,100);
+ assert.equal(r.matchElapsed,0);
+ r.step();assert.ok(r.matchElapsed>0);
+ r.leaveClient('b');assert.ok(snap().paused);
+ r.handleInput('a',{moveForward:1});runTicks(r,20);assert.equal(a.z,before);
+});
+test('admin controls countdown, spectators cannot start and duplicate starts do not restart it',()=>{
+ const r=new RoomSimulation('ADMIN','match');
+ r.joinClient('host','director','Host',undefined,undefined,true);
+ r.joinClient('watch','director','Viewer');
+ r.joinClient('a','crew','A','A',0);
+ const start=id=>r.handleDirectorAction(id,'start_match');
+ const clock=()=>r.getSnapshotForClient('a').countdown;
+ start('host');assert.equal(clock(),null);
+ r.joinClient('b','crew','B','B',0);
+ start('watch');start('a');runTicks(r,400);
+ assert.equal(clock(),null);assert.equal(r.phase,'lobby');
+ start('host');runTicks(r,30);start('host');assert.equal(clock(),9);
+ runTicks(r,270);assert.equal(r.phase,'playing');
+ r.resetMatch();assert.equal(clock(),null);
+ r.leaveClient('host');assert.equal(clock(),10);
+});
+test('waiting crew can walk from spawn into the hold and return via the stairs',()=>{
+ const r=new RoomSimulation('STAIRS','match');
+ r.joinClient('p','crew','Crew','A',0);
+ const walk=(ticks,moveForward,moveRight)=>{
+   r.handleInput('p',{moveForward,moveRight,yaw:0});
+   runTicks(r,ticks);
+ };
+ walk(41,1,0);walk(12,0,1);walk(51,1,0);
+ assert.equal(r.crew[0].y,-1.65);
+ walk(66,-1,0);
+ assert.ok(r.crew[0].y>=1.15);
+ assert.equal(r.matchElapsed,0);
 });
