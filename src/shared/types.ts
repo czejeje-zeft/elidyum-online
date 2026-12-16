@@ -303,6 +303,7 @@ export const QUICK_COMMS_ID: string[] = [
 ];
 
 export type ClientToServerMessage =
+  | {type:"ping";at:number}
   | {
       type: 'join';
       host?: boolean;
@@ -325,6 +326,7 @@ export type ClientToServerMessage =
   | { type: 'director_action'; action: 'set_weather' | 'reset_match' | 'start_match'; weather?: WeatherMode };
 
 export type ServerToClientMessage =
+  | {type:"pong";at:number}
   | {
       type: 'joined';
       admin?: boolean;

@@ -63,6 +63,7 @@ interface GameHudProps {
   // General & Touch
   dockCollapsed: boolean;
   onToggleDock: () => void;
+  studio:React.ReactNode;
   muted: boolean;
   onToggleMute: () => void;
   onLeave: () => void;
@@ -124,7 +125,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onDirectorAction,
   dockCollapsed,
   onToggleDock,
-  muted,
+  studio,muted,
   onToggleMute,
   onLeave,
   onInteractClick,
@@ -483,17 +484,17 @@ export const GameHud: React.FC<GameHudProps> = ({
               {role === 'director' && (
                 <>
                   <div className="w-full text-center text-[11px] text-[#cfdfeb]">
-                    {directorCameraMode==='crewPOV' ? 'Pandangan langsung pemain' : 'Seret untuk melihat · Gulir untuk zoom'} · R pusatkan · C tampilan bersih
+                    {directorCameraMode==='crewPOV' ? 'Pandangan langsung pemain' : 'Seret untuk melihat · Pinch / gulir untuk zoom'} · R pusatkan · C tampilan bersih
                   </div>
                   <div className="camera-strip">
                     {views.map(([mode,label],i)=><button key={mode} aria-pressed={directorCameraMode===mode}
                       onClick={()=>onSetDirectorCameraMode(mode)}><small>{i+1}</small> {label}</button>)}
                   </div>
                   <div className="camera-tools">
-                    {directorCameraMode!=='crewPOV' && <>
+                    <>
                       <button aria-label="Dekatkan" onClick={()=>onZoom(-140)}>＋</button>
                       <button aria-label="Jauhkan" onClick={()=>onZoom(140)}>−</button>
-                    </>}
+                    </>
                     <button onClick={onResetCamera}>Pusatkan</button>
                     <button onClick={onClean}>Sembunyikan HUD</button>
                   </div>
@@ -715,6 +716,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   </button>
                 )}
 
+                {studio}
                 <button
                   type="button"
                   onClick={onToggleMute}

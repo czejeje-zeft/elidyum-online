@@ -105,6 +105,7 @@ export function createOceanAndSky(): OceanVisual {
 
   const oceanMat = new THREE.ShaderMaterial({
     uniforms: {
+      uDetail:{value:2},
       uNight: {value:0},
       uTime: { value: 0 },
       uStorm: { value: 0.14 },
@@ -215,6 +216,7 @@ export function createOceanAndSky(): OceanVisual {
       }
     `,
     fragmentShader: `
+      uniform float uDetail;
       uniform float uNight;
       uniform float uTime;
       uniform float uStorm;
@@ -292,7 +294,7 @@ export function createOceanAndSky(): OceanVisual {
         vec3 V = viewVec / max(dist, 0.001);
 
         // Distance fade for micro-ripples prevents horizon aliasing and saves far ALU
-        float detailFade = 1.0 - smoothstep(45.0, 210.0, dist);
+        float detailFade = 1.0 - smoothstep(45.0, 185.0 + 45.0*uDetail, dist);
 
         // Dual-layer animated capillary micro-ripple normal map
         vec2 uv1 = vWorldPos.xz * 0.24 + vec2(uTime * 0.36, uTime * 0.22);
@@ -301,7 +303,7 @@ export function createOceanAndSky(): OceanVisual {
         float n1 = fbm3(uv1);
         float r0 = n1 * 0.6 + fbm3(uv2) * 0.4;
         vec3 N = vWaveNormal;
-        if (detailFade > 0.01) {
+        if (uDetail > 0.5 && detailFade > 0.01) {
           float rx = fbm3(uv1 + vec2(e, 0.0)) * 0.6 + fbm3(uv2 + vec2(e, 0.0)) * 0.4;
           float rz = fbm3(uv1 + vec2(0.0, e)) * 0.6 + fbm3(uv2 + vec2(0.0, e)) * 0.4;
           float rippleStr = (0.34 + uStorm * 0.32) * detailFade;
@@ -331,6 +333,10 @@ export function createOceanAndSky(): OceanVisual {
         vec3 R = reflect(-V, N);
         float reflH = clamp(R.y, 0.0, 1.0);
         vec3 skyRefl = mix(uSkyHorizon, uSkyTop, pow(reflH, 0.55));
+        if(uDetail>1.5){
+          float sunPath=pow(max(dot(R,uSunDir),0.),22.);
+          skyRefl+=uSunColor*sunPath*(.32+.45*r0)*(1.-.8*uStorm);
+        }
 
         // Diffuse sun bounce
         float NdotL = max(dot(N, uSunDir), 0.0);
@@ -346,6 +352,13 @@ export function createOceanAndSky(): OceanVisual {
 
         // Organic lace whitecap foam on steep wave crests & ship hull contact rings (reuses r0 + n1)
         float foamNoise = mix(n1, r0, 0.55);
+        if(uDetail>1.5 && detailFade>0.01){
+          float lace=fbm3(uv2*2.4+vec2(n1,r0));
+          foamNoise += (lace-.5)*detailFade*.65;
+          float glitter=smoothstep(.53,.82,lace)*pow(NdotH,95.);
+          color += uSunColor * glitter * detailFade * sunVis * (uDetail>2.5?.68:.32);
+          color += vec3(.01,.12,.13)*smoothstep(.55,1.,vCrest)*NdotL*(1.-uNight)*detailFade;
+        }
         float crestFoam = smoothstep(0.68 - uStorm * 0.24, 0.95 - uStorm * 0.18, vCrest + (foamNoise - 0.45) * 0.45);
 
         float hullRing=wake((inverseA*vec4(vWorldPos,1.)).xyz,uSpeed.x,foamNoise)
@@ -538,7 +551,9 @@ export function createOceanAndSky(): OceanVisual {
         mat.uniforms.uSunDir.value.copy(sunDirection);
       }
       scene.environmentIntensity=.68-.42*night;
-      const fogDensity = 0.0018 + stormIntensity * 0.0068;
+      // A high spectator camera looks through less dense sea mist.
+      const overhead=THREE.MathUtils.smoothstep(cameraPos.y,18,100);
+      const fogDensity = (0.0018 + stormIntensity * 0.0068)*(1-.57*overhead);
 
       oceanMat.uniforms.uTime.value = simTime;
       oceanMat.uniforms.uStorm.value = stormIntensity;

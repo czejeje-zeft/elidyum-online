@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {plankRecipient} from './shared/crewWork';
+import {Studio,preferences,qualities} from './components/Studio';
 import {views} from './game/director';
 import { GameHud } from './components/GameHud.tsx';
 import { LobbyOverlay } from './components/LobbyOverlay.tsx';
@@ -38,6 +39,8 @@ export default function App() {
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'reconnecting'>('disconnected');
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
+  const [prefs,changePrefs]=useState(preferences);
+  const [metrics,metricsUpdate]=useState({stats:'',theme:'—'});
   const [muted, setMuted] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [commsOpen, setCommsOpen] = useState(false);
@@ -83,6 +86,10 @@ export default function App() {
     const world = new WorldController(mountEl, sound);
     worldRef.current = world;
 
+    const resume=()=>{if(!document.hidden && !inLobbyRef.current)sound.unlock()};
+    window.addEventListener('pageshow',resume);
+    window.addEventListener('pointerup',resume);
+    document.addEventListener('visibilitychange',resume);
     let lastHudUpdate = 0;
     let lastPhase = '';
     let lastMsgCount = -1;
@@ -110,8 +117,15 @@ export default function App() {
       onError: (msg) => {setConnectionError(msg);setInLobby(true);setSession(null);world.setSnapshot(null)},
     });
     netRef.current = net;
+    const meter=window.setInterval(()=>{
+      if(!inLobbyRef.current)metricsUpdate({stats:[(world.fps||'…')+' FPS',qualities[world.tier],window.OAK_SOLO?'Offline':net.ping===null?'…':net.ping+' ms'].join(' · '),theme:sound.theme});
+    },750);
 
     return () => {
+      window.clearInterval(meter);
+      window.removeEventListener('pageshow',resume);
+      window.removeEventListener('pointerup',resume);
+      document.removeEventListener('visibilitychange',resume);
       net.disconnect();
       world.dispose();
       sound.dispose();
@@ -120,6 +134,14 @@ export default function App() {
       netRef.current = null;
     };
   }, []);
+
+  useEffect(()=>{worldRef.current?.quality(prefs.quality)},[prefs.quality]);
+  useEffect(()=>{
+    soundRef.current?.setMix(prefs);
+    const rig=worldRef.current?.director;
+    if(rig){rig.fov=prefs.fov;rig.cinematic=prefs.cinematic}
+    try{localStorage.setItem('oak.studio',JSON.stringify(prefs))}catch{}
+  },[prefs]);
 
   // 2. Sync view options into Three.js WorldController without remounting WebGL
   useEffect(() => {
@@ -171,6 +193,9 @@ export default function App() {
       draggingRef.current.lastX = e.clientX;
       draggingRef.current.lastY = e.clientY;
 
+      if(e.shiftKey && sessionRef.current?.role==='director'){
+        worldRef.current?.pan(dx,dy);return;
+      }
       const sens = 0.0026;
       if (sessionRef.current?.role === 'director') {
         lookRef.current.orbitYaw = normalizeAngle(lookRef.current.orbitYaw - dx * sens * 1.3);
@@ -212,18 +237,33 @@ export default function App() {
       draggingRef.current.active = false;
     };
 
+    const pair=(list:TouchList)=>{
+      const [a,b]=Array.from(list);
+      return {x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,d:Math.max(8,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+    };
+    let pinch:ReturnType<typeof pair>|null=null;
     let lookFinger: number | null = null;
     const onTouchStart = (e: TouchEvent) => {
       soundRef.current?.unlock();
       if (inLobbyRef.current) return;
       const canvas = worldRef.current?.getCanvasElement();
-      if (!canvas || e.target !== canvas || lookFinger !== null) return;
+      if(!canvas || e.target!==canvas)return;
+      if(sessionRef.current?.role==='director' && e.targetTouches.length>=2){
+        pinch=pair(e.targetTouches);return;
+      }
+      if(lookFinger!==null)return;
       const t = e.changedTouches[0];
       lookFinger = t.identifier;
       draggingRef.current = { active: true, lastX: t.clientX, lastY: t.clientY };
     };
 
     const onTouchMove = (e: TouchEvent) => {
+      if(pinch && sessionRef.current?.role==='director' && e.targetTouches.length>=2 && e.target===worldRef.current?.getCanvasElement()){
+        const next=pair(e.targetTouches);
+        worldRef.current?.zoomAt(pinch.d/next.d,pinch.x,pinch.y);
+        worldRef.current?.pan(next.x-pinch.x,next.y-pinch.y);
+        pinch=next;return;
+      }
       if (!draggingRef.current.active || e.touches.length === 0) return;
       const t = Array.from(e.changedTouches).find(t => t.identifier === lookFinger);
       if (!t) return;
@@ -249,6 +289,13 @@ export default function App() {
     };
 
     const onTouchEnd = (e: TouchEvent) => {
+      if(pinch && e.target===worldRef.current?.getCanvasElement()){
+        pinch=e.targetTouches.length>=2?pair(e.targetTouches):null;
+        const t=e.targetTouches[0];
+        lookFinger=t?.identifier??null;
+        draggingRef.current={active:!!t,lastX:t?.clientX??0,lastY:t?.clientY??0};
+        return;
+      }
       if (!Array.from(e.changedTouches).some(t => t.identifier === lookFinger)) return;
       lookFinger = null;
       draggingRef.current.active = false;
@@ -343,7 +390,7 @@ export default function App() {
     };
 
     const wheel=(e:WheelEvent)=>{
-      if(sessionRef.current?.role==='director' && e.target===worldRef.current?.getCanvasElement()) worldRef.current?.nudgeCamera(e.deltaY)
+      if(sessionRef.current?.role==='director' && e.target===worldRef.current?.getCanvasElement()) worldRef.current?.zoomAt(Math.exp(e.deltaY*.0016*(e.deltaMode?16:1)),e.clientX,e.clientY)
     };
     window.addEventListener('wheel',wheel);
     const onBlur = () => {
@@ -351,6 +398,7 @@ export default function App() {
       keysRef.current.clear();
       touchMoveRef.current = {fwd:0,right:0};
       touchHold.current = false;
+      pinch=null;
       lookFinger = null;
       draggingRef.current.active = false;
     };
@@ -497,6 +545,7 @@ export default function App() {
       {!inLobby && session && snapshot && (
         <>
           {clean && session.role==='director' ? <button aria-label="Tampilkan HUD" className="fixed top-3 right-3 z-20 rounded bg-black/40 px-3 py-2 text-white opacity-25 hover:opacity-100" onClick={()=>setClean(false)}>HUD</button> : <GameHud
+            studio={<Studio value={prefs} change={changePrefs} director={session.role==='director'} {...metrics}/>}
             admin={!!session.admin}
             onReview={toggleReview}
             passName={recipient?.playerName||recipient?.name}

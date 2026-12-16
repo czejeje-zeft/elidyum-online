@@ -111,7 +111,10 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
+  const wss = new WebSocketServer({ server, path: '/ws',
+    perMessageDeflate:{threshold:512,serverNoContextTakeover:true,clientNoContextTakeover:true,
+      concurrencyLimit:4,zlibDeflateOptions:{level:2,memLevel:5}},
+    maxPayload: 8 * 1024 });
 
   wss.on('error', (err) => {
     console.error('WebSocketServer error:', err.message);
@@ -220,6 +223,9 @@ async function startServer() {
       if (!room) return;
 
       switch (msg.type) {
+        case 'ping':
+          if(Number.isFinite(msg.at))sendJson(ws,{type:'pong',at:msg.at});
+          break;
         case 'input':
           if (msg.input && typeof msg.input === 'object') {
             room.handleInput(clientId, msg.input);

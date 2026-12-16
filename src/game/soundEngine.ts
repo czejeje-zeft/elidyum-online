@@ -1,4 +1,5 @@
-import type { SoundEvent } from '../shared/types.ts';
+import {Score,moods} from './score';
+import type { RoomSnapshot, ShipId, SoundEvent } from '../shared/types.ts';
 
 /**
  * 100% procedural Web Audio API maritime sound engine with physical 3D distance attenuation.
@@ -16,10 +17,30 @@ export class SoundEngine {
   private initialized = false;
   private playedIds = new Set<string>();
 
+  private score?:Score;
+  private fx?:GainNode;
+  private music?:GainNode;
+  private sea?:GainNode;
+  private duck?:GainNode;
+  private mix={music:.48,fx:1,sea:1,listen:'both' as ShipId|'both'};
+  private room:RoomSnapshot|null=null;
+  private director=false;
+  get theme(){return moods[this.score?.level??-1]??'—'}
+  setMix(mix:typeof this.mix){
+    this.mix=mix;
+    if(!this.ctx)return;
+    for(const key of ['music','fx','sea'] as const)
+      this[key]?.gain.setTargetAtTime(mix[key],this.ctx.currentTime,.025);
+  }
+  sync(room:RoomSnapshot|null,director:boolean){
+    this.room=room;this.director=director;
+    if(!room)this.playedIds.clear();
+    this.score?.update(room);
+  }
   public unlock(): void {
     if (this.initialized) {
-      if (this.ctx && this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+      if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+        void this.ctx.resume().catch(()=>{});
       }
       return;
     }
@@ -35,6 +56,13 @@ export class SoundEngine {
       master.gain.value = this.muted ? 0 : 0.45;
       master.connect(ctx.destination);
       this.masterGain = master;
+      this.fx=ctx.createGain();this.fx.connect(master);
+      this.sea=ctx.createGain();this.sea.connect(master);
+      this.music=ctx.createGain();this.music.connect(master);
+      this.duck=ctx.createGain();this.duck.connect(this.music);
+      this.setMix(this.mix);
+      this.score=new Score(ctx,this.duck);
+      this.score.update(this.room);
 
       // Create reusable 2-second white noise buffer
       const length = ctx.sampleRate * 2;
@@ -56,7 +84,7 @@ export class SoundEngine {
       oceanGain.gain.value = 0.14;
       oceanSrc.connect(oceanFilter);
       oceanFilter.connect(oceanGain);
-      oceanGain.connect(master);
+      oceanGain.connect(this.sea);
       oceanSrc.start();
       this.oceanFilter = oceanFilter;
       this.oceanGain = oceanGain;
@@ -73,7 +101,7 @@ export class SoundEngine {
       windGain.gain.value = 0.04;
       windSrc.connect(windFilter);
       windFilter.connect(windGain);
-      windGain.connect(master);
+      windGain.connect(this.sea);
       windSrc.start();
       this.windFilter = windFilter;
       this.windGain = windGain;
@@ -119,18 +147,28 @@ export class SoundEngine {
       }
 
       // Physical 3D inverse-distance attenuation (audible clearly near deck, fades realistically across sea)
-      const dist = Math.hypot(ev.x - listenerPos.x, ev.y - listenerPos.y, ev.z - listenerPos.z);
+      const distance=(p:typeof listenerPos)=>Math.hypot(ev.x-p.x,ev.y-p.y,ev.z-p.z);
+      let dist=distance(listenerPos);
+      if(this.director && this.room){
+        const ships=this.room.ships;
+        dist=this.mix.listen==='both'?Math.min(distance(ships.shipA),distance(ships.shipB)):distance(ships[this.mix.listen]);
+        dist=Math.min(dist,this.mix.listen==='both'?14:90);
+      }
       const refDist = ev.kind === 'cannon' || ev.kind === 'bell' || ev.kind === 'ram' ? 28 : 9;
       const gain = Math.min(1, refDist / (refDist + dist)) * ev.intensity;
       if (gain < 0.03) continue;
 
+      if(this.duck && this.mix.fx && ['cannon','hit','ram','sabotage'].includes(ev.kind)){
+        const t=this.ctx.currentTime,g=this.duck.gain;
+        g.cancelScheduledValues(t);g.setTargetAtTime(.35,t,.018);g.setTargetAtTime(1,t+.32,.25);
+      }
       this.playSynthesized(ev.kind, gain);
     }
   }
 
   private playSynthesized(kind: SoundEvent['kind'], volume: number): void {
     const ctx = this.ctx!;
-    const master = this.masterGain!;
+    const master = this.fx!;
     const now = ctx.currentTime;
 
     if (kind === 'cannon') {
@@ -256,6 +294,7 @@ export class SoundEngine {
   }
 
   public dispose(): void {
+    this.sync(null,false);
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

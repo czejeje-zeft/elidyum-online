@@ -38,9 +38,17 @@ Pilih Director → Admin, isi kode, lalu Buat Ruang. Bagikan kode ke kedua tim. 
 | 9 | Interior kapal, pilih merah atau biru. Zoom untuk menyusuri ruang di bawah dek dan seret untuk melihat sekeliling. |
 | 8 | Terbang bebas dengan WASD, E naik, Q turun dan Shift kiri untuk mempercepat |
 
-Seret untuk mengarahkan kamera dan gunakan roda mouse atau tombol + dan − untuk mengatur jarak pada kamera yang mendukungnya. R memusatkan kamera. C menyembunyikan HUD, Esc menampilkannya lagi. H melipat panel. Di layar sentuh, buka Tampilkan Panel bila tombol tersembunyi. Mode Bebas memiliki tombol gerak di layar.
+Seret untuk mengarahkan kamera. Pinch, roda mouse dan tombol + dan − mengatur zoom di sembilan tampilan. Geser dua jari atau Shift + seret untuk menggeser bingkai. Mata Kru mempertahankan posisi dan arah pemain. R memusatkan kamera. C menyembunyikan HUD, Esc menampilkannya lagi. H melipat panel. Di layar sentuh, buka Tampilkan Panel bila tombol tersembunyi. Mode Bebas memiliki tombol gerak di layar.
 
 Di latihan, pilih Director untuk mencoba kamera dan Kembali ke Kru untuk bermain lagi. Simulasi tetap berjalan. Untuk menonton duel dengan pemain lain gunakan server LAN.
+
+## Studio
+
+Buka panel dengan H lalu pilih Studio. Musik orisinal beralih dari berlayar ke siaga saat badai atau jarak dekat, naik saat kontak dan boarding, lalu memainkan penutup. Musik mereda sebentar saat efek penting terdengar. Atur musik, efek dan suara laut secara terpisah. Director bisa memusatkan suara pada kapal merah, biru, atau keduanya tanpa bergantung pada jarak kamera.
+
+Auto menyesuaikan resolusi, bayangan, detail air, hujan dan partikel berdasarkan FPS. Pilih Low, Medium, High atau Ultra untuk mengunci kualitas. Studio menampilkan FPS dan ping ke server. FOV dasar dan gerak sinematik berlaku untuk Director. Pilihan disimpan di browser yang sama.
+
+Server dan browser yang mendukung kompresi WebSocket menegosiasikannya saat tersambung. Simulasi dan pengiriman snapshot tetap 30 Hz.
 
 ## Perubahan gameplay dan visual
 

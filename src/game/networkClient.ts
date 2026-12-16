@@ -43,6 +43,8 @@ export class NetworkClient {
   private lastJoin: JoinParams | null = null;
   private reconnectTimer: number | null = null;
   private shouldReconnect = false;
+  public ping:number|null=null;
+  private lastPing=-Infinity;
   private inputSeq = 1;
 
   constructor(callbacks: NetworkCallbacks) {
@@ -76,7 +78,7 @@ export class NetworkClient {
     this.callbacks.onStatus('connecting');
 
     const ws = new WebSocket(url);
-    this.ws = ws;
+    this.ws = ws;this.lastPing=-Infinity;this.ping=null;
 
     ws.onopen = () => {
       this.callbacks.onStatus('connected');
@@ -101,6 +103,9 @@ export class NetworkClient {
       } catch {
         return;
       }
+      if(msg.type==='pong'){
+        this.ping=Math.round(performance.now()-msg.at);return;
+      }
       if (msg.type === 'joined') {
         this.callbacks.onJoined({
           clientId: msg.clientId,
@@ -112,6 +117,10 @@ export class NetworkClient {
           team: msg.team,
         });
       } else if (msg.type === 'snapshot') {
+        const now=performance.now();
+        if(now-this.lastPing>=3000){
+          this.lastPing=now;this.send({type:'ping',at:now});
+        }
         this.callbacks.onSnapshot(msg.snapshot);
       } else if (msg.type === 'error') {
         this.disconnect();

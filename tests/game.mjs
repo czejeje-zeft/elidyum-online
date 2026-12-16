@@ -193,6 +193,10 @@ test('host creates room, viewer cannot control weather or restart, admin seat re
  async function until(fn){for(let i=0;i<100;i++){if(fn())return;await sleep(20)}assert.fail('state timeout '+fn)}
  const director=await join(true),viewer=await join(false),second=await join(true);
  assert.equal(director.reply.admin,true);
+ assert.match(director.extensions,/permessage-deflate/);
+ director.send(JSON.stringify({type:'ping',at:123}));
+ await until(()=>director.reply.type==='pong');
+ assert.equal(director.reply.at,123);
  assert.equal(viewer.reply.admin,false);
  assert.equal(second.reply.type,'error');
  await until(()=>viewer.state?.hasAdmin);
@@ -365,4 +369,37 @@ test('open cargo passage and former galley lane have no invisible collision',()=
  runTicks(r,48);assert.ok(c.z< -2.65&&c.x>2.44);
  Object.assign(c,{x:-2.1,y:1.15,z:7,vz:0});
  runTicks(r,23);assert.ok(c.z<4.65&&c.x===-2.1);
+});
+
+import {mood,Score} from '../src/game/score.ts';
+test('music layers respond to distance, action, boarding and the end of a duel',()=>{
+ const s={phase:'lobby',ships:{shipA:{x:0,z:0,team:'A'},shipB:{x:80,z:0,team:'B'}},crew:[],projectiles:[],soundEvents:[],stormIntensity:0};
+ assert.equal(mood(s),0);
+ s.phase='playing';
+ assert.equal(mood(s),0);
+ s.ships.shipB.x=40;
+ assert.equal(mood(s),1);
+ s.soundEvents.push({kind:'hit'});
+ assert.equal(mood(s),2);
+ s.crew.push({location:'shipB',team:'A'});
+ assert.equal(mood(s),3);
+ s.phase='ended';
+ assert.equal(mood(s),4);
+});
+test('brief gaps in combat do not restart the music or drop its intensity',()=>{
+ const ctx={currentTime:1};
+ const prev=globalThis.window;
+ globalThis.window={setInterval:()=>1,clearInterval:()=>{}};
+ try{
+   const score=new Score(ctx,{});
+   const room=new RoomSimulation('MUSIC','practice');
+   room.joinClient('solo','crew','One','A',0);
+   const s=room.getSnapshotForClient('solo');
+   s.soundEvents=[{kind:'ram'}];
+   score.update(s);
+   s.soundEvents=[];
+   ctx.currentTime=3;score.update(s);assert.equal(score.level,2);
+   ctx.currentTime=7;score.update(s);assert.ok(score.level<2);
+   score.update(null);assert.equal(score.level,-1);
+ }finally{if(prev===undefined)delete globalThis.window;else globalThis.window=prev}
 });

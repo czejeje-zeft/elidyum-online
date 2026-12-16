@@ -237,11 +237,61 @@ export function computeInteractionPrompt(
 
 export class WorldController {
   public director = new DirectorRig();
-  public nudgeCamera(delta:number){this.director.wheel(this.camera,this.viewOptions.directorCameraMode,delta)}
+  public nudgeCamera(delta:number){this.director.wheel(delta)}
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
+  public zoomAt(factor:number,x:number,y:number){
+    const box=this.renderer.domElement.getBoundingClientRect();
+    this.director.zoomAt(this.camera,this.viewOptions.directorCameraMode,factor,x-box.left-box.width/2,y-box.top-box.height/2,box.height);
+  }
+  public pan(dx:number,dy:number){
+    this.director.pan(this.camera,this.viewOptions.directorCameraMode,dx,dy,this.container.clientHeight);
+  }
   private camera: THREE.PerspectiveCamera;
+  private auto=true;
+  public tier=2;
+  public fps=0;
+  private frames=0;
+  private sample=performance.now();
+  private streak=0;
+  quality(choice:number){
+    this.auto=choice<0;
+    this.streak=0;
+    this.applyTier(this.auto?(this.isSoftwareGl?0:2):choice);
+  }
+  private applyTier(n:number){
+    this.tier=n;
+    const shadow=this.sunLight.shadow;
+    const size=Math.min(512<<n,this.renderer.capabilities.maxTextureSize);
+    if(shadow.mapSize.x!==size){
+      shadow.map?.dispose();shadow.map=null!;
+      shadow.mapSize.set(size,size);
+    }
+    this.renderer.shadowMap.enabled=!this.isSoftwareGl || !this.auto;
+    this.sunLight.castShadow=this.renderer.shadowMap.enabled;
+    this.rainPoints.geometry.setDrawRange(0,Math.floor(this.rainPoints.geometry.attributes.position.count*[.25,.5,.8,1][n]/2)*2);
+    (this.ocean.oceanMesh.material as THREE.ShaderMaterial).uniforms.uDetail.value=n;
+    this.resolution();
+  }
+  private resolution(){
+    const pixels=Math.max(1,this.container.clientWidth*this.container.clientHeight);
+    const ratio=Math.min(window.devicePixelRatio,[.85,1.2,1.65,2.5][this.tier],Math.sqrt([1,2,3.5,6][this.tier]*1e6/pixels));
+    this.renderer.setPixelRatio(this.isSoftwareGl && this.auto ? .72 : ratio);
+  }
+  private measure(now:number){
+    this.frames++;
+    if(now-this.sample<2000)return;
+    const valid=now-this.sample<3000 && !document.hidden;
+    this.fps=Math.round(this.frames*1000/(now-this.sample));this.frames=0;this.sample=now;
+    if(!valid || !this.auto || this.isSoftwareGl || this.viewOptions.inLobby)return;
+    this.streak=this.fps<29?Math.min(0,this.streak)-1:this.fps>54?Math.max(0,this.streak)+1:0;
+    if(this.streak<=-2 || this.streak>=6){
+      const tier=THREE.MathUtils.clamp(this.tier+Math.sign(this.streak),0,3);
+      if(tier!==this.tier)this.applyTier(tier);
+      this.streak=0;
+    }
+  }
   private sunLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -507,11 +557,13 @@ export class WorldController {
     renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
+    this.quality(-1);
     this.tick();
   }
 
   public setSnapshot(snapshot: RoomSnapshot | null): void {
     this.latestSnapshot = snapshot;
+    this.soundEngine.sync(snapshot,this.viewOptions.role==='director');
     if (snapshot && snapshot.soundEvents.length > 0) {
       this.soundEngine.processEvents(snapshot.soundEvents, this.camera.position);
       this.spawnEventVfx(snapshot.soundEvents);
@@ -546,7 +598,7 @@ export class WorldController {
       if (ev.kind === 'cannon') {
         // Bright brief muzzle flash + billowing white-grey gunpowder smoke plume
         this.spawnParticle(ev.x, ev.y, ev.z, 0, 0.8, 0, 0.22, 0.8, 2.2, 0, this.flashMat);
-        for (let i = 0; i < 9; i++) {
+        for (let i = 0; i < [5,7,10,14][this.tier]; i++) {
           this.spawnParticle(
             ev.x + (Math.random() - 0.5) * 0.6,
             ev.y + (Math.random() - 0.5) * 0.4,
@@ -563,7 +615,7 @@ export class WorldController {
         }
       } else if (ev.kind === 'splash') {
         // Tall ocean water geyser spray burst
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < [6,9,14,20][this.tier]; i++) {
           this.spawnParticle(
             ev.x + (Math.random() - 0.5) * 1.1,
             ev.y + 0.2,
@@ -671,7 +723,7 @@ export class WorldController {
     if (this.rainPoints.visible) {
       this.rainPoints.position.set(this.camera.position.x, this.camera.position.y, this.camera.position.z);
       const pos = this.rainPoints.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i+=2) {
+      for (let i = 0; i < this.rainPoints.geometry.drawRange.count; i+=2) {
         let ry = pos.getY(i) - dt * (16 + stormIntensity * 12);
         let rx = pos.getX(i) + dt * 4.5 * stormIntensity;
         if (ry < -10) ry += 24;
@@ -688,6 +740,7 @@ export class WorldController {
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.resolution();
     this.renderer.setSize(w, h);
   };
 
@@ -722,6 +775,9 @@ export class WorldController {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.lastTime) / 1000);
     this.lastTime = now;
+    this.measure(now);
+    const view=this.viewOptions;
+    this.director.lens(this.camera,!view.inLobby && view.role==='director'?view.directorCameraMode:null,dt);
 
     if (!this.contextLost) {
       if (this.viewOptions.inLobby || !this.latestSnapshot) {
@@ -992,8 +1048,15 @@ export class WorldController {
     this.updateCamera(smoothShipsMap, _smoothCrewScratch, dt);
 
     // 6. Keep directional key light & rim light tracking camera cleanly
-    this.sunLight.position.set(this.camera.position.x + 55, 62, this.camera.position.z + 70);
-    this.sunLight.target.position.set(this.camera.position.x, 0, this.camera.position.z);
+    const {shipA:a,shipB:b}=smoothShipsMap;
+    const overview=opts.role==='director' && ['tactical','overhead'].includes(opts.directorCameraMode);
+    const nearest=Math.hypot(this.camera.position.x-a.x,this.camera.position.z-a.z)<Math.hypot(this.camera.position.x-b.x,this.camera.position.z-b.z)?a:b;
+    this.sunLight.target.position.set(overview?(a.x+b.x)/2:nearest.x,0,overview?(a.z+b.z)/2:nearest.z);
+    const span=overview?THREE.MathUtils.clamp(Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/16)*8+18,36,98):36;
+    const sc=this.sunLight.shadow.camera;
+    if(sc.right!==span){
+      sc.left=sc.bottom=-span;sc.right=sc.top=span;sc.updateProjectionMatrix();
+    }
     this.rimLight.position.set(this.camera.position.x - 45, 28, this.camera.position.z - 55);
 
     // 7. Update GPU GLSL Ocean, Atmospheric Sky, VFX particles & Spatial Sound

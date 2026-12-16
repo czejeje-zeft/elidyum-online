@@ -120,3 +120,16 @@ canvas, .oak-hud button { touch-action:none }
 .oak-fight button{padding:10px;background:#562922}
 .oak-fight button:last-child{background:#183649}
 @media(max-width:700px){.manifest{right:6px;top:108px}.manifest button{font-size:10px;padding:5px}.oak-notices{top:19%}.oak-fight{top:34%}}
+.oak-studio-trigger,.oak-studio button,.oak-studio select{background:#183043;color:#f4e5c9;border:1px solid #edb85c55;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px}
+.oak-studio{position:fixed;top:3dvh;right:3vw;width:min(330px,94vw);max-height:94dvh;overflow:auto;background:#0b1722f7;color:#f0eadf;border:1px solid #edb85c66;border-radius:12px;padding:16px;z-index:100;font:13px/1.5 system-ui;box-shadow:0 12px 38px #0007;accent-color:#edb85c;touch-action:pan-y}
+.oak-studio header,.oak-studio label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:37px}
+.oak-studio h3,.oak-studio b{color:#edb85c;font-weight:700;letter-spacing:.08em}
+.oak-studio h3{margin:12px 0 4px;border-top:1px solid #ffffff22;padding-top:10px}
+.oak-studio input[type=range]{margin-left:auto;width:44%;touch-action:none}
+.oak-studio output,.oak-studio p{display:block;color:#abcdde;font-size:12px;margin:6px 0 12px}
+@media(max-width:700px),(max-height:520px){
+.oak-dock:has(.camera-strip){max-height:36dvh;touch-action:pan-y}
+.oak-dock:has(.camera-strip) button:not(:has(small)){touch-action:pan-y}
+.oak-dock:has(.camera-strip)>.camera-strip{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+.oak-hud .camera-strip button{white-space:nowrap;touch-action:pan-x pan-y;min-height:34px}
+}

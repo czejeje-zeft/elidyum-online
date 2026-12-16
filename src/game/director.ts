@@ -15,14 +15,46 @@ export class DirectorRig {
   private focus=new T.Vector3();
   private last='';
   public zoom=1;
+  private goal=1;
+  private panOffset=new T.Vector3();
+  public fov=64;
+  public cinematic=false;
+  pan(camera:T.PerspectiveCamera,mode:DirectorCameraMode,x:number,y:number,height:number){
+    if(mode==='crewPOV')return;
+    const distance=mode==='free'?12:Math.max(2,camera.position.distanceTo(this.focus));
+    const scale=2*distance*Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()/2))/Math.max(1,height);
+    const shift=new T.Vector3(-x,y,0).applyQuaternion(camera.quaternion).multiplyScalar(scale);
+    if(mode==='free')camera.position.add(shift);
+    else this.panOffset.add(shift).clampLength(0,250);
+  }
+  zoomAt(camera:T.PerspectiveCamera,mode:DirectorCameraMode,factor:number,x:number,y:number,height:number){
+    const before=this.goal;
+    this.adjust(factor);
+    if(mode==='free' || mode==='crewPOV')return;
+    // Keep the point under the cursor stationary in the plane of the subject.
+    const k=(this.goal-before)/this.zoom;
+    this.pan(camera,mode,x*k,y*k,height);
+  }
+  lens(camera:T.PerspectiveCamera,mode:DirectorCameraMode|null,dt:number){
+    this.zoom=T.MathUtils.lerp(this.zoom,this.goal,1-Math.exp(-14*dt));
+    const optical=mode?this.dolly(mode)/this.zoom:1;
+    const fov=mode?this.fov:64;
+    const zoom=Math.max(optical,Math.tan(fov*Math.PI/360)/Math.tan(65*Math.PI/180));
+    if(camera.fov!==fov || Math.abs(camera.zoom-zoom)>.0001){
+      camera.fov=fov;camera.zoom=zoom;camera.updateProjectionMatrix();
+    }
+  }
+  private dolly(mode:DirectorCameraMode){
+    return mode==='free'||mode==='crewPOV'?1:T.MathUtils.clamp(this.zoom,.5,2);
+  }
   public keys=new Set<string>();
-  public reset(){this.zoom=1;this.last='';this.keys.clear()}
-  public adjust(factor:number){this.zoom=T.MathUtils.clamp(this.zoom*factor,0.5,2.4)}
+  public reset(){this.panOffset.set(0,0,0);this.goal=this.zoom=1;this.last='';this.keys.clear()}
+  public adjust(factor:number){this.goal=T.MathUtils.clamp(this.goal*factor,.125,4)}
   public update(camera:T.PerspectiveCamera,o:WorldViewOptions,ships:Record<ShipId,ShipState>,crew:CrewState|undefined,dt:number){
     const a=ships.shipA,b=ships.shipB;
     const mode=o.directorCameraMode;
     const angle=o.orbitYawOffset, pitch=o.orbitPitchOffset;
-    const d=this.zoom, eye=this.eye, at=this.target;
+    const d=this.dolly(mode), eye=this.eye, at=this.target;
     const mx=(a.x+b.x)*.5,mz=(a.z+b.z)*.5;
     const span=Math.hypot(a.x-b.x,a.z-b.z);
     const key=mode+(mode==='follow'?crew?.id:(mode==='bilgeCutaway'||mode==='hold')?o.directorBilgeShip:'');
@@ -71,13 +103,11 @@ export class DirectorRig {
       const yaw=angle+Math.atan2(-(b.z-a.z),b.x-a.x);
       eye.set(Math.sin(yaw)*Math.cos(elev),Math.sin(elev),Math.cos(yaw)*Math.cos(elev)).multiplyScalar(radius).add(at);
     }
-    const alpha=cut?1:1-Math.exp(-11*dt);
+    eye.add(this.panOffset);at.add(this.panOffset);
+    const alpha=cut?1:1-Math.exp(-(this.cinematic?4:11)*dt);
     camera.position.lerp(eye,alpha);
     this.focus.lerp(at,alpha);
     camera.lookAt(this.focus);
   }
-  public wheel(camera:T.Camera,mode:DirectorCameraMode,delta:number){
-    if(mode==='free')camera.translateZ(T.MathUtils.clamp(delta*.04,-7,7));
-    else if(mode!=='crewPOV')this.adjust(Math.exp(delta*.0016));
-  }
+  public wheel(delta:number){this.adjust(Math.exp(delta*.0016))}
 }
